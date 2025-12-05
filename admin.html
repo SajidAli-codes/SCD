@@ -1,0 +1,134 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Owner Admin - Tour Chats</title>
+  <style>
+    body{font-family:Arial;margin:18px}
+    #wrap{display:flex; gap:18px}
+    #rooms{width:300px; border:1px solid #ddd; padding:8px; height:620px; overflow:auto}
+    .roomItem{padding:10px;border-bottom:1px solid #eee;cursor:pointer}
+    .roomItem:hover{background:#fafafa}
+    #chatArea{flex:1; border:1px solid #ddd; padding:12px; height:620px; display:flex; flex-direction:column}
+    #messages{flex:1; overflow:auto; padding:8px; border:1px solid #eee}
+    .msg{margin:8px 0; padding:8px; border-radius:6px}
+    .msg.user{background:#dbeafe; align-self:flex-end}
+    .msg.owner{background:#e2f7e2; align-self:flex-start}
+    #replyBox{margin-top:10px}
+    #replyBox textarea{width:100%; height:80px; padding:8px}
+    #replyBox input{width:100%; padding:8px; margin-top:6px}
+    #replyBox button{width:100%; padding:10px; background:#3267d6; color:#fff; border:none; margin-top:6px; cursor:pointer}
+  </style>
+</head>
+<body>
+  <h2>Owner Admin — Tour Chats</h2>
+  <div id="wrap">
+    <div>
+      <h4>Active Rooms</h4>
+      <div id="rooms">Loading...</div>
+    </div>
+
+    <div id="chatArea">
+      <div><strong>Current Room:</strong> <span id="currentRoom">—</span></div>
+      <div id="messages"></div>
+
+      <div id="replyBox">
+        <input id="ownerName" placeholder="Your name" />
+        <textarea id="ownerMsg" placeholder="Type reply..."></textarea>
+        <button id="replyBtn">Send Reply</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+
+  <script>
+    // firebaseConfig here 
+    const firebaseConfig = {
+      apiKey: "AIzaSyAAd1ow0kEpSSunyReWEUitKs-mHSZHM",
+      authDomain: "tourist-ed371.firebaseapp.com",
+      databaseURL: "https://tourist-ed371-default-rtdb.firebaseio.com",
+      projectId: "tourist-ed371",
+      storageBucket: "tourist-ed371.firebasestorage.app",
+      messagingSenderId: "75046883296",
+      appId: "1:75046883296:web:a2800666d41de69d9a585",
+      measurementId: "G-HZ5743LK1"
+    };
+    // ==========================================
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const roomsDiv = document.getElementById('rooms');
+    const messagesDiv = document.getElementById('messages');
+    const currentRoomLabel = document.getElementById('currentRoom');
+    let currentRoomId = null;
+
+    // helper
+    function el(tag, txt, cls){ const d = document.createElement(tag); if(txt) d.innerText = txt; if(cls) d.className = cls; return d; }
+
+    // load rooms: read keys under tour_chats
+    function loadRooms(){
+      db.ref('tour_chats').on('value', snapshot => {
+        roomsDiv.innerHTML = '';
+        const data = snapshot.val();
+        if(!data){ roomsDiv.innerHTML = '<i>No active rooms yet</i>'; return; }
+        
+        const ids = Object.keys(data).reverse();
+        ids.forEach(roomId => {
+          const div = document.createElement('div');
+          div.className = 'roomItem';
+          // get last message preview
+          db.ref('tour_chats/' + roomId + '/messages').limitToLast(1).once('value')
+            .then(snap => {
+              let preview = '';
+              snap.forEach(c => preview = c.val().text || '');
+              div.innerHTML = `<strong>${roomId}</strong><div style="font-size:12px;color:#666">${preview}</div>`;
+            });
+          div.addEventListener('click', ()=> selectRoom(roomId));
+          roomsDiv.appendChild(div);
+        });
+      });
+    }
+
+    function clearMessages(){
+      messagesDiv.innerHTML = '';
+    }
+
+    function selectRoom(roomId){
+      currentRoomId = roomId;
+      currentRoomLabel.innerText = roomId;
+      clearMessages();
+      // detach previous listeners for cleanliness
+      db.ref('tour_chats').off();
+      db.ref('tour_chats/' + roomId + '/messages').off();
+      // attach new listener
+      db.ref('tour_chats/' + roomId + '/messages').on('child_added', snap => {
+        const m = snap.val();
+        const d = document.createElement('div');
+        d.className = 'msg ' + (m.sender === 'user' ? 'user' : 'owner');
+        d.innerHTML = `<b>${m.user}</b><br>${m.text}`;
+        messagesDiv.appendChild(d);
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+      });
+    }
+
+    // send reply
+    document.getElementById('replyBtn').addEventListener('click', async ()=>{
+      if(!currentRoomId) return alert('Select a room first');
+      const ownerName = document.getElementById('ownerName').value || 'Owner';
+      const text = document.getElementById('ownerMsg').value.trim();
+      if(!text) return;
+      await db.ref('tour_chats/' + currentRoomId + '/messages').push({
+        user: ownerName,
+        text: text,
+        sender: 'owner',
+        time: Date.now()
+      });
+      document.getElementById('ownerMsg').value = '';
+    });
+
+    loadRooms();
+  </script>
+</body>
+</html>
